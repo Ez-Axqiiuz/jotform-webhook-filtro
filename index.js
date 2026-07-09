@@ -1,4 +1,7 @@
 const express = require('express');
+const multer = require('multer');
+const upload = multer(); // para leer multipart/form-data sin archivos
+
 const app = express();
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
@@ -23,7 +26,7 @@ const palabrasOfensivas = [
 function normalizar(texto) {
   return texto
     .toLowerCase()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // quita acentos
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e')
     .replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't')
     .replace(/@/g, 'a').replace(/\$/g, 's')
@@ -42,22 +45,36 @@ app.get('/', (req, res) => {
   res.send('Webhook activo');
 });
 
-app.post('/webhook', async (req, res) => {
+app.post('/webhook', upload.none(), async (req, res) => {
   try {
-    const rawRequest = JSON.parse(req.body.rawRequest);
+    console.log('Body recibido:', JSON.stringify(req.body));
+
+    const rawRequestRaw = req.body.rawRequest;
     const submissionID = req.body.submissionID;
+
+    if (!rawRequestRaw) {
+      console.log('No llegó rawRequest, revisando body completo...');
+      return res.status(200).send('OK - sin rawRequest');
+    }
+
+    const rawRequest = typeof rawRequestRaw === 'string' ? JSON.parse(rawRequestRaw) : rawRequestRaw;
     const textoRespuesta = rawRequest[CAMPO_TEXTO] || '';
 
+    console.log('Texto a revisar:', textoRespuesta);
+
     if (contieneOfensivas(textoRespuesta)) {
-      await fetch(`https://api.jotform.com/submission/${submissionID}?apiKey=${JOTFORM_API_KEY}`, {
+      const resp = await fetch(`https://api.jotform.com/submission/${submissionID}?apiKey=${JOTFORM_API_KEY}`, {
         method: 'DELETE'
       });
-      console.log(`Respuesta ${submissionID} eliminada por lenguaje ofensivo.`);
+      const data = await resp.json();
+      console.log(`Respuesta ${submissionID} eliminada por lenguaje ofensivo.`, data);
+    } else {
+      console.log('Texto limpio, no se elimina.');
     }
 
     res.status(200).send('OK');
   } catch (err) {
-    console.error(err);
+    console.error('Error procesando webhook:', err);
     res.status(500).send('Error');
   }
 });
