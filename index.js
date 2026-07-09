@@ -7,7 +7,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
 const JOTFORM_API_KEY = process.env.JOTFORM_API_KEY; // se configura en Render, NO aquí
-const CAMPO_TEXTO = 'q7_textarea5'; // el "name" del campo de descripción
+const CAMPO_TEXTO = 'q7_q7_textarea5'; // el "name" real del campo de descripción (confirmado en logs)
 
 const palabrasOfensivas = [
   'pendejo','pendeja','pendejos','pendejas','cabron','cabrón','cabrona','cabrones',
