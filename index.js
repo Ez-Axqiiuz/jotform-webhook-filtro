@@ -1,27 +1,29 @@
 const express = require('express');
 const multer = require('multer');
-const upload = multer(); // para leer multipart/form-data sin archivos
+const leoProfanity = require('leo-profanity');
+const upload = multer();
 
 const app = express();
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
-const JOTFORM_API_KEY = process.env.JOTFORM_API_KEY; // se configura en Render, NO aquí
-const CAMPO_TEXTO = 'q7_q7_textarea5'; // el "name" real del campo de descripción (confirmado en logs)
+const JOTFORM_API_KEY = process.env.JOTFORM_API_KEY;
+const CAMPO_TEXTO = 'q7_q7_textarea5';
 
-const palabrasOfensivas = [
+// Cargar diccionario en español
+leoProfanity.loadDictionary('es');
+
+// Agregar palabras adicionales específicas (variantes regionales, mexicanas, etc.)
+leoProfanity.add([
   'pendejo','pendeja','pendejos','pendejas','cabron','cabrón','cabrona','cabrones',
   'culero','culera','culeros','culeras','gilipollas','capullo','capulla',
-  'mamon','mamón','mamona','mierda','mierdas','carajo','coño','joder',
-  'puta','puto','putas','putos','zorra','zorro','perra','malparido','malparida',
-  'hijueputa','chingar','chingada','chingado','chingados','chingón','chingona',
-  'verga','vergas','pinche','pinches','culo','culos','marica','maricón','maricon',
+  'mamon','mamón','mamona','carajo','malparido','malparida','hijueputa',
+  'chingar','chingada','chingado','chingados','chingón','chingona','chingas','chinguen',
+  'verga','vergas','pinche','pinches','marica','maricón','maricon','maricona',
   'joto','jota','pelotudo','pelotuda','boludo','boluda','payaso','payasa',
-  'cretino','cretina','bastardo','bastarda','idiota','idiotas','imbecil','imbécil',
-  'estupido','estúpido','estupida','estúpida','tonto','tonta','tarado','tarada',
-  'maldito','maldita','bruto','bruta','inutil','inútil','baboso','babosa',
-  'menso','mensa','naco','naca','huevon','huevón','huevona'
-];
+  'cretino','cretina','bastardo','bastarda','estupido','estúpido','estupida','estúpida',
+  'tarado','tarada','naco','naca','huevon','huevón','huevona'
+]);
 
 function normalizar(texto) {
   return texto
@@ -29,16 +31,13 @@ function normalizar(texto) {
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e')
     .replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't')
-    .replace(/@/g, 'a').replace(/\$/g, 's')
-    .replace(/[^a-z\s]/g, '');
+    .replace(/@/g, 'a').replace(/\$/g, 's');
 }
 
-function contieneOfensivas(texto) {
+function esOfensivo(texto) {
+  if (!texto || texto.trim().length === 0) return false;
   const limpio = normalizar(texto);
-  return palabrasOfensivas.some(palabra => {
-    const regex = new RegExp(`\\b${palabra}\\b`, 'i');
-    return regex.test(limpio);
-  });
+  return leoProfanity.check(limpio);
 }
 
 app.get('/', (req, res) => {
@@ -53,7 +52,6 @@ app.post('/webhook', upload.none(), async (req, res) => {
     const submissionID = req.body.submissionID;
 
     if (!rawRequestRaw) {
-      console.log('No llegó rawRequest, revisando body completo...');
       return res.status(200).send('OK - sin rawRequest');
     }
 
@@ -61,8 +59,12 @@ app.post('/webhook', upload.none(), async (req, res) => {
     const textoRespuesta = rawRequest[CAMPO_TEXTO] || '';
 
     console.log('Texto a revisar:', textoRespuesta);
+    console.log('Texto normalizado:', normalizar(textoRespuesta));
 
-    if (contieneOfensivas(textoRespuesta)) {
+    const ofensivo = esOfensivo(textoRespuesta);
+    console.log('¿Es ofensivo?:', ofensivo);
+
+    if (ofensivo) {
       const resp = await fetch(`https://api.jotform.com/submission/${submissionID}?apiKey=${JOTFORM_API_KEY}`, {
         method: 'DELETE'
       });
